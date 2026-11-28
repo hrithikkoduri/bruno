@@ -137,4 +137,30 @@ describe('HistoryList', () => {
     });
     expect(openHistoryEntry).not.toHaveBeenCalled();
   });
+
+  it('deletes from the keyboard without opening the entry', async () => {
+    renderWithStore([makeEntry()]);
+
+    const deleteButton = screen.getByTestId('history-entry-delete');
+    // Reachable by keyboard: not hidden from the tab order, and described for a screen reader.
+    expect(deleteButton).not.toHaveAttribute('aria-hidden');
+    expect(deleteButton).toHaveAccessibleName('Delete');
+    deleteButton.focus();
+    expect(deleteButton).toHaveFocus();
+
+    await act(async () => {
+      // Enter on a <button> produces the click the browser would fire.
+      fireEvent.click(deleteButton);
+    });
+
+    expect(callIpc).toHaveBeenCalledWith('history:delete', { id: 'entry-1' });
+    expect(openHistoryEntry).not.toHaveBeenCalled();
+    await screen.findByTestId('history-empty');
+  });
+
+  it('labels the row with its method and url instead of every cell', () => {
+    renderWithStore([makeEntry()]);
+
+    expect(screen.getByTestId('history-entry-row')).toHaveAccessibleName('GET http://localhost:3000/users');
+  });
 });

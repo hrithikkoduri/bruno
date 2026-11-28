@@ -78,29 +78,32 @@ const Wrapper = styled.div`
     background: ${(props) => props.theme.sidebar.bg};
   }
 
-  .history-row {
+  .history-row-container {
     display: grid;
-    grid-template-columns: 52px minmax(0, 1fr) 22px;
+    grid-template-columns: minmax(0, 1fr) 22px;
     align-items: center;
     gap: 6px;
     padding: 4px 6px 4px 8px;
     border-left: 4px solid transparent;
+
+    &:hover,
+    &:focus-within {
+      background: ${(props) => props.theme.sidebar.collection.item.hoverBg};
+    }
+
+    &:focus-within {
+      border-left-color: ${(props) => props.theme.sidebar.collection.item.focusBorder};
+    }
+  }
+
+  .history-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
     cursor: pointer;
     user-select: none;
     outline: none;
-
-    &:hover,
-    &:focus-visible {
-      background: ${(props) => props.theme.sidebar.collection.item.hoverBg};
-
-      .history-row-delete {
-        visibility: visible;
-      }
-    }
-
-    &:focus-visible {
-      border-left-color: ${(props) => props.theme.sidebar.collection.item.focusBorder};
-    }
   }
 
   .history-row-main {
@@ -147,8 +150,16 @@ const Wrapper = styled.div`
     font-style: italic;
   }
 
+  // Hidden by opacity rather than visibility so it stays in the tab order: tabbing onto it
+  // puts focus inside the container, which reveals it.
   .history-row-delete {
-    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+  }
+
+  .history-row-container:hover .history-row-delete,
+  .history-row-container:focus-within .history-row-delete {
+    opacity: 1;
   }
 
   .history-empty {

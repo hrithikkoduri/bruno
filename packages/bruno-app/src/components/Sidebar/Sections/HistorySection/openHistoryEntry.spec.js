@@ -81,6 +81,26 @@ describe('openHistoryEntry', () => {
     await openHistoryEntry(makeEntry({ body }))(dispatch, getState);
 
     expect(newHttpRequest.mock.calls[0][0].body).toEqual(body);
+    expect(newHttpRequest.mock.calls[0][0].requestType).toBe('http-request');
+  });
+
+  it('opens a GraphQL entry as a graphql-request so its body pane renders', async () => {
+    const { dispatch, getState } = makeStore([makeCollection()]);
+    const body = { mode: 'graphql', query: '{ users { id } }', variables: '' };
+
+    await openHistoryEntry(makeEntry({ body }))(dispatch, getState);
+
+    expect(newHttpRequest.mock.calls[0][0].requestType).toBe('graphql-request');
+    expect(newHttpRequest.mock.calls[0][0].body).toEqual(body);
+  });
+
+  it('toasts and opens nothing for an entry with no collection or url', async () => {
+    const { dispatch, getState } = makeStore([makeCollection()]);
+
+    await openHistoryEntry({ id: 'broken' })(dispatch, getState);
+
+    expect(newHttpRequest).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalled();
   });
 
   it('mounts a collection that is present but not mounted, then opens the request', async () => {
@@ -99,17 +119,53 @@ describe('openHistoryEntry', () => {
     expect(newHttpRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('opens a collection that is not in state yet from its stored pathname', async () => {
+  it('opens a collection that is not in state yet, mounts it, then opens the request', async () => {
     const { dispatch, getState, state } = makeStore([]);
+    // Opening lands the collection in the store unmounted, exactly as createCollection does.
     openMultipleCollections.mockImplementation(() => async () => {
-      state.collections.collections = [makeCollection()];
+      state.collections.collections = [makeCollection({ mountStatus: 'unmounted' })];
       return { opened: [COLLECTION_PATHNAME], failed: [], invalid: [] };
+    });
+    mountCollection.mockImplementation(() => async () => {
+      state.collections.collections[0] = makeCollection({ mountStatus: 'mounted' });
     });
 
     await openHistoryEntry(makeEntry())(dispatch, getState);
 
     expect(openMultipleCollections).toHaveBeenCalledWith([COLLECTION_PATHNAME], { silent: true });
+    expect(mountCollection).toHaveBeenCalledWith({
+      collectionUid: COLLECTION_UID,
+      collectionPathname: COLLECTION_PATHNAME,
+      brunoConfig: { name: 'acme-api' }
+    });
+    // The tab is created only after the mount lands, and it uses the reopened collection.
     expect(newHttpRequest).toHaveBeenCalledTimes(1);
+    expect(mountCollection.mock.invocationCallOrder[0]).toBeLessThan(newHttpRequest.mock.invocationCallOrder[0]);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('does not open a tab when the reopened collection never mounts', async () => {
+    jest.useFakeTimers();
+    try {
+      const { dispatch, getState, state } = makeStore([]);
+      openMultipleCollections.mockImplementation(() => async () => {
+        state.collections.collections = [makeCollection({ mountStatus: 'unmounted' })];
+        return { opened: [COLLECTION_PATHNAME], failed: [], invalid: [] };
+      });
+      mountCollection.mockImplementation(() => async () => {
+        // Mount reports success but the collection never reports mounted.
+      });
+
+      const pending = openHistoryEntry(makeEntry())(dispatch, getState);
+      // Run the bounded wait past its 15s deadline without waiting 15 real seconds.
+      await jest.advanceTimersByTimeAsync(16000);
+      await pending;
+
+      expect(newHttpRequest).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('reports the collection as unavailable and opens no tab when the folder is gone', async () => {

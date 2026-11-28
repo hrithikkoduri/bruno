@@ -1118,7 +1118,8 @@ const registerNetworkIpc = (mainWindow) => {
           return {
             statusText: error.statusText,
             error: error.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST,
-            timeline: error.timeline
+            timeline: error.timeline,
+            requestSent
           };
         }
       }

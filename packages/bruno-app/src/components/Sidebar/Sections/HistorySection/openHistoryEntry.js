@@ -29,49 +29,39 @@ const waitForMountedCollection = async (getState, collectionUid) => {
   return null;
 };
 
-/**
- * Opens one history entry as a new unsaved (transient) request tab in the collection it was
- * sent from, opening or mounting that collection first when it is closed. It is a copy: the
- * user's collection files are never modified, and the entry stays in history.
- */
-export const openHistoryEntry = (entry) => async (dispatch, getState) => {
-  if (!entry?.collectionUid || !entry?.url) {
-    return;
+// Opening a collection only lands it in the store, with mountStatus 'unmounted' (see
+// collections/index.js createCollection); nothing mounts a freshly opened collection except
+// boot hydration and a sidebar click. So wait for it to exist, then mount it explicitly the
+// way migrateCollectionToYml's remountReopenedCollection does.
+const waitForCollectionInStore = async (getState, collectionUid) => {
+  const deadline = Date.now() + WAIT_TIMEOUT_MS;
+
+  while (Date.now() < deadline) {
+    const collection = findCollection(getState(), collectionUid);
+    if (collection) {
+      return collection;
+    }
+    await sleep(WAIT_INTERVAL_MS);
   }
 
-  const collectionUid = entry.collectionUid;
-  let collection = findCollection(getState(), collectionUid);
+  return null;
+};
 
+const COLLECTION_UNAVAILABLE = 'This request cannot be opened: the collection is not available';
+
+const mountAndWait = async (dispatch, getState, collectionUid) => {
+  const collection = await waitForCollectionInStore(getState, collectionUid);
   if (!collection) {
-    if (!entry.collectionPathname) {
-      toast.error('This request cannot be opened: the collection is not available');
-      return;
-    }
+    toast.error(COLLECTION_UNAVAILABLE);
+    return null;
+  }
 
-    try {
-      const result = await dispatch(openMultipleCollections([entry.collectionPathname], { silent: true }));
-      const failed = result?.failed?.length || result?.invalid?.length;
-      if (failed && !result?.opened?.length) {
-        toast.error('This request cannot be opened: the collection is not available');
-        return;
-      }
-    } catch (error) {
-      console.error('[history] failed to open the collection', error);
-      toast.error('This request cannot be opened: the collection is not available');
-      return;
-    }
-
-    collection = await waitForMountedCollection(getState, collectionUid);
-    if (!collection) {
-      toast.error('This request cannot be opened: the collection is not available');
-      return;
-    }
-  } else if (collection.mountStatus !== 'mounted') {
+  if (collection.mountStatus !== 'mounted') {
     if (collection.mountStatus !== 'mounting') {
       try {
         await dispatch(
           mountCollection({
-            collectionUid: collection.uid,
+            collectionUid,
             collectionPathname: collection.pathname,
             brunoConfig: collection.brunoConfig
           })
@@ -81,17 +71,55 @@ export const openHistoryEntry = (entry) => async (dispatch, getState) => {
       }
     }
 
-    collection = await waitForMountedCollection(getState, collectionUid);
-    if (!collection) {
-      toast.error('This request cannot be opened: the collection is not available');
+    const mounted = await waitForMountedCollection(getState, collectionUid);
+    if (!mounted) {
+      toast.error(COLLECTION_UNAVAILABLE);
+      return null;
+    }
+    return mounted;
+  }
+
+  return collection;
+};
+
+/**
+ * Opens one history entry as a new unsaved (transient) request tab in the collection it was
+ * sent from, opening or mounting that collection first when it is closed. It is a copy: the
+ * user's collection files are never modified, and the entry stays in history.
+ */
+export const openHistoryEntry = (entry) => async (dispatch, getState) => {
+  if (!entry?.collectionUid || !entry?.url) {
+    toast.error(COLLECTION_UNAVAILABLE);
+    return;
+  }
+
+  const collectionUid = entry.collectionUid;
+  const collection = findCollection(getState(), collectionUid);
+
+  if (!collection) {
+    if (!entry.collectionPathname) {
+      toast.error(COLLECTION_UNAVAILABLE);
+      return;
+    }
+
+    try {
+      const result = await dispatch(openMultipleCollections([entry.collectionPathname], { silent: true }));
+      const failed = result?.failed?.length || result?.invalid?.length;
+      if (failed && !result?.opened?.length) {
+        toast.error(COLLECTION_UNAVAILABLE);
+        return;
+      }
+    } catch (error) {
+      console.error('[history] failed to open the collection', error);
+      toast.error(COLLECTION_UNAVAILABLE);
       return;
     }
   }
 
-  // Read the collection fresh: opening it above replaced the object from the first lookup.
-  const mountedCollection = findCollection(getState(), collectionUid);
-  if (!mountedCollection || mountedCollection.mountStatus !== 'mounted') {
-    toast.error('This request cannot be opened: the collection is not available');
+  // Lands the collection in state if it was just opened, mounts it if it is not mounted, and
+  // reads it fresh: opening it above replaced the object from the first lookup.
+  const mountedCollection = await mountAndWait(dispatch, getState, collectionUid);
+  if (!mountedCollection) {
     return;
   }
 
@@ -102,7 +130,9 @@ export const openHistoryEntry = (entry) => async (dispatch, getState) => {
     newHttpRequest({
       requestName,
       filename,
-      requestType: 'http-request',
+      // A GraphQL entry stores body.mode 'graphql'; opening it as an HTTP request would
+      // show an empty body pane, since that pane has no graphql mode.
+      requestType: entry.body?.mode === 'graphql' ? 'graphql-request' : 'http-request',
       requestUrl: entry.url,
       requestMethod: entry.method,
       collectionUid,

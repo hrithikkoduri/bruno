@@ -61,6 +61,32 @@ describe('buildHistoryEntry', () => {
     expect(entry.url).toBe('http://localhost:3000/users/7');
   });
 
+  it('records the resolved url for a no-response failure that carries requestSent', () => {
+    // The shape ipc/network/index.js returns when there is no response at all: no status,
+    // no duration, but requestSent is what actually went over the wire.
+    const entry = buildHistoryEntry(item(), collection, {
+      statusText: 'ERR_CONNECTION_REFUSED',
+      error: 'connect ECONNREFUSED',
+      timeline: [{ type: 'request', timestamp: 1 }],
+      requestSent: { url: 'http://localhost:3000/users/7?page=2', method: 'POST' }
+    });
+
+    expect(entry.status).toBeNull();
+    expect(entry.duration).toBeNull();
+    expect(entry.url).toBe('http://localhost:3000/users/7?page=2');
+    expect(entry.url).not.toBe('{{baseUrl}}/users/{{id}}');
+    expect(entry.method).toBe('POST');
+  });
+
+  it('falls back to the request template only when requestSent is missing', () => {
+    const entry = buildHistoryEntry(item(), collection, {
+      statusText: 'ERR_CONNECTION_REFUSED',
+      error: 'connect ECONNREFUSED'
+    });
+
+    expect(entry.url).toBe('{{baseUrl}}/users/{{id}}');
+  });
+
   it('does not record a cancelled request', () => {
     expect(buildHistoryEntry(item(), collection, { statusText: 'REQUEST_CANCELLED', isCancel: true, error: 'REQUEST_CANCELLED' })).toBeNull();
     expect(buildHistoryEntry(item(), collection, { statusText: 'REQUEST_CANCELLED' })).toBeNull();

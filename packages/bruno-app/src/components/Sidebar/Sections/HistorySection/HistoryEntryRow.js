@@ -50,28 +50,33 @@ const HistoryEntryRow = ({ entry, onOpen }) => {
   };
 
   return (
-    <div
-      className="history-row"
-      role="button"
-      tabIndex={0}
-      title={entry?.url}
-      data-testid="history-entry-row"
-      onClick={handleOpen}
-      onKeyDown={handleKeyDown}
-    >
-      <MethodBadge method={entry?.method} size="md" />
-      <div className="history-row-main">
-        <div className="history-url" title={entry?.url}>
-          {entry?.url}
-        </div>
-        <div className="history-meta">
-          <span className={`history-status ${statusClass(entry?.status)}`}>{statusText(entry?.status)}</span>
-          {duration && (
-            <>
-              <span className="history-meta-sep">&middot;</span>
-              <span className="history-duration">{duration}</span>
-            </>
-          )}
+    // The delete button is a sibling of the row, not a child: a button inside a
+    // role="button" is invalid nesting and confuses what Enter activates.
+    <div className="history-row-container">
+      <div
+        className="history-row"
+        role="button"
+        tabIndex={0}
+        title={entry?.url}
+        aria-label={`${entry?.method} ${entry?.url}`}
+        data-testid="history-entry-row"
+        onClick={handleOpen}
+        onKeyDown={handleKeyDown}
+      >
+        <MethodBadge method={entry?.method} size="md" />
+        <div className="history-row-main">
+          <div className="history-url" title={entry?.url}>
+            {entry?.url}
+          </div>
+          <div className="history-meta">
+            <span className={`history-status ${statusClass(entry?.status)}`}>{statusText(entry?.status)}</span>
+            {duration && (
+              <>
+                <span className="history-meta-sep">&middot;</span>
+                <span className="history-duration">{duration}</span>
+              </>
+            )}
+          </div>
         </div>
       </div>
       <ActionIcon
