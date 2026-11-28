@@ -26,6 +26,7 @@ const { prepareRequest } = require('./prepare-request');
 const interpolateVars = require('./interpolate-vars');
 const { applyCollectionVarsToCollectionRoot } = require('./apply-collection-vars');
 const { makeAxiosInstance, completeOpenHop } = require('./axios-instance');
+const { buildHistoryEntry } = require('./history-entry');
 const { refreshExplicitHeaderNames } = require('@usebruno/common');
 const { resolveInheritedSettings } = require('../../utils/collection');
 const { cancelTokens, saveCancelToken, deleteCancelToken } = require('../../utils/cancel-token');
@@ -38,6 +39,8 @@ const { getOAuth2TokenUsingAuthorizationCode, getOAuth2TokenUsingClientCredentia
 const { preferencesUtil } = require('../../store/preferences');
 const { getProcessEnvVars } = require('../../store/process-env');
 const { getBrunoConfig } = require('../../store/bruno-config');
+const { historyStore } = require('../../store/history');
+const { emitHistoryChanged } = require('../history');
 const Oauth2Store = require('../../store/oauth2');
 const { isRequestTagsIncluded } = require('@usebruno/common');
 const { cookiesStore } = require('../../store/cookies');
@@ -1115,7 +1118,8 @@ const registerNetworkIpc = (mainWindow) => {
           return {
             statusText: error.statusText,
             error: error.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST,
-            timeline: error.timeline
+            timeline: error.timeline,
+            requestSent
           };
         }
       }
@@ -1390,6 +1394,18 @@ const registerNetworkIpc = (mainWindow) => {
     const envVars = getEnvVars(environment);
     const processEnvVars = getProcessEnvVars(collectionUid);
     const response = await runRequest({ item, collection, envVars, processEnvVars, runtimeVariables, runInBackground: false });
+
+    // History is a copy taken on the way past: a failure here must never fail or delay the request.
+    try {
+      const historyEntry = buildHistoryEntry(item, collection, response);
+      if (historyEntry) {
+        historyStore.addEntry(historyEntry);
+        emitHistoryChanged();
+      }
+    } catch (err) {
+      console.warn('[history] failed to record request', err);
+    }
+
     if (response.stream) {
       const stream = response.stream;
       response.stream = { running: response.status >= 200 && response.status < 300 };

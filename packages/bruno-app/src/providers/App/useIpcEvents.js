@@ -52,6 +52,7 @@ import { addLog } from 'providers/ReduxStore/slices/logs';
 import { loadNotifications } from 'providers/ReduxStore/slices/notifications';
 import { updateSystemResources } from 'providers/ReduxStore/slices/performance';
 import { apiSpecAddFileEvent, apiSpecChangeFileEvent } from 'providers/ReduxStore/slices/apiSpec';
+import { loadHistory } from 'providers/ReduxStore/slices/history';
 
 const useIpcEvents = () => {
   const dispatch = useDispatch();
@@ -348,6 +349,13 @@ const useIpcEvents = () => {
       dispatch(updateGlobalEnvironments(val));
     });
 
+    const removeHistoryChangedListener = ipcRenderer.on('main:history:changed', () => {
+      dispatch(loadHistory());
+    });
+
+    // Load once up front so the History section has entries before it is first expanded.
+    dispatch(loadHistory());
+
     const removeSnapshotHydrationListener = ipcRenderer.on('main:hydrate-app-with-ui-state-snapshot', (val) => {
       dispatch(hydrateCollectionWithUiStateSnapshot(val));
     });
@@ -454,6 +462,7 @@ const useIpcEvents = () => {
       removePreferencesUpdatesListener();
       removeCookieUpdateListener();
       removeGlobalEnvironmentsUpdatesListener();
+      removeHistoryChangedListener();
       removeSnapshotHydrationListener();
       removeCollectionOauth2CredentialsUpdatesListener();
       removeCollectionOauth2CredentialsClearListener();

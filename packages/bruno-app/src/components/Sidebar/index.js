@@ -9,6 +9,7 @@ import { setLocalStorageValue, SIDEBAR_WIDTH_KEY } from 'utils/common/localStora
 import CollectionsSection from './Sections/CollectionsSection/index';
 import ApiSpecsSection from './Sections/ApiSpecsSection/index';
 import MockServersSection from './Sections/MockServersSection/index';
+import HistorySection from './Sections/HistorySection/index';
 import useKeybinding from 'hooks/useKeybinding';
 import useClearSidebarSelectionOnEscape from 'hooks/useClearSidebarSelectionOnEscape';
 import { useIsMockServerEnabled } from 'utils/mock-server/is-enabled';
@@ -36,6 +37,12 @@ const Sidebar = () => {
         component: MockServersSection
       });
     }
+
+    // Last so a collapsed History section is pinned to the bottom of the sidebar.
+    sections.push({
+      id: 'history',
+      component: HistorySection
+    });
 
     return sections;
   }, [isMockServerEnabled]);
