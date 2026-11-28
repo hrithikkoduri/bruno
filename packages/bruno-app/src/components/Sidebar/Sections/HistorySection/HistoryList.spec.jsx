@@ -1,15 +1,22 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'styled-components';
 import themes from 'themes';
 
-import historyReducer, { historyLoaded } from 'providers/ReduxStore/slices/history';
+import historyReducer from 'providers/ReduxStore/slices/history';
 import HistoryList from './HistoryList';
 import { callIpc } from 'utils/common/ipc';
+import { openHistoryEntry } from './openHistoryEntry';
 
 jest.mock('utils/common/ipc', () => ({ callIpc: jest.fn() }));
+
+// The thunk itself is covered by openHistoryEntry.spec.js; here it only needs to record its calls
+// and return a plain action so the real store accepts the dispatch.
+jest.mock('./openHistoryEntry', () => ({
+  openHistoryEntry: jest.fn((entry) => ({ type: 'OPEN_HISTORY_ENTRY', entry }))
+}));
 
 // The row and its badge read the store and the theme; both are real here so the
 // search, the day grouping and the delete wiring are exercised end to end.
@@ -43,6 +50,7 @@ const makeEntry = (overrides = {}) => ({
 describe('HistoryList', () => {
   beforeEach(() => {
     callIpc.mockReset();
+    openHistoryEntry.mockClear();
     // The delete thunk resolves against the main process; nothing else in these tests calls IPC.
     callIpc.mockResolvedValue({ deleted: true });
   });
@@ -96,10 +104,37 @@ describe('HistoryList', () => {
 
     expect(screen.getByTestId('history-entry-row')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('history-entry-delete'));
+    // The delete thunk resolves a tick later and dispatches, so flush it inside act.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('history-entry-delete'));
+    });
 
     expect(callIpc).toHaveBeenCalledWith('history:delete', { id: 'entry-1' });
     await screen.findByTestId('history-empty');
     expect(screen.queryByTestId('history-entry-row')).not.toBeInTheDocument();
+  });
+
+  it('opens the entry when the row is clicked', () => {
+    const entry = makeEntry();
+    renderWithStore([entry]);
+
+    fireEvent.click(screen.getByTestId('history-entry-row'));
+
+    expect(openHistoryEntry).toHaveBeenCalledWith(entry);
+  });
+
+  it('opens the entry from the keyboard, and delete does not open it', async () => {
+    const entry = makeEntry();
+    renderWithStore([entry]);
+
+    fireEvent.keyDown(screen.getByTestId('history-entry-row'), { key: 'Enter' });
+    expect(openHistoryEntry).toHaveBeenCalledTimes(1);
+    expect(openHistoryEntry).toHaveBeenCalledWith(entry);
+
+    openHistoryEntry.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('history-entry-delete'));
+    });
+    expect(openHistoryEntry).not.toHaveBeenCalled();
   });
 });

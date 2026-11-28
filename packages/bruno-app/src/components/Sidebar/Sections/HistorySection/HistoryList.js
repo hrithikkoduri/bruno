@@ -1,15 +1,14 @@
 import { useMemo, useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { IconSearch, IconX } from '@tabler/icons';
 
 import useDebounce from 'hooks/useDebounce';
 import { groupByDay, filterEntries } from 'providers/ReduxStore/slices/history';
 import HistoryEntryRow from './HistoryEntryRow';
-
-// Filled in by the reopen-as-tab step; kept here so the row contract is stable.
-const openHistoryEntry = () => {};
+import { openHistoryEntry } from './openHistoryEntry';
 
 const HistoryList = () => {
+  const dispatch = useDispatch();
   const entries = useSelector((state) => state.history.entries);
   const loaded = useSelector((state) => state.history.loaded);
 
@@ -26,6 +25,10 @@ const HistoryList = () => {
   const hasEntries = Boolean(entries && entries.length);
   // Only before the first list has arrived, so a refresh of a filled list never flashes.
   const isLoading = !loaded && !hasEntries;
+
+  const handleOpen = (entry) => {
+    dispatch(openHistoryEntry(entry));
+  };
 
   return (
     <div className="history-section-content">
@@ -85,7 +88,7 @@ const HistoryList = () => {
             <div className="history-day-group" key={group.key}>
               <div className="history-day">{group.label}</div>
               {group.entries.map((entry) => (
-                <HistoryEntryRow key={entry.id} entry={entry} onOpen={openHistoryEntry} />
+                <HistoryEntryRow key={entry.id} entry={entry} onOpen={handleOpen} />
               ))}
             </div>
           ))}
