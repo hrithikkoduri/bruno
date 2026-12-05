@@ -212,6 +212,8 @@ I am happy that you are looking to improve bruno. Please check out the [contribu
 
 Even if you are not able to make contributions via code, please don't hesitate to file bugs and feature requests that needs to be implemented to solve your use case.
 
+New here? Start with an issue labelled `good first issue`.
+
 ## Authors
 
 <div align="center">
