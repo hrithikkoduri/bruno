@@ -155,7 +155,13 @@ done
 find . -type f -name "package-lock.json" -delete
 ```
 
-### Testing
+### Running the tests
+
+First install the dependencies and build the shared packages from the repo root (see [Setup](#1-setup)):
+
+```bash
+npm run setup
+```
 
 Please add tests along with your changes:
 
